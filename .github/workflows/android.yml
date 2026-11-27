@@ -16,6 +16,9 @@ jobs:
       USE_QEMU_VERSION: 5.1.0
       USE_AAUDIO: "false"
       USE_KVM: "false"
+      # QEMU x86_64 system emulation can boot 32-bit i386 guests (including XP x86).
+      # Keep the x86_64-softmmu target because Limbo's Android JNI loader expects
+      # libqemu-system-x86_64.so; the guest CPU profile is selected separately.
       BUILD_GUEST: x86_64-softmmu
     steps:
       - uses: actions/checkout@v4
@@ -27,8 +30,13 @@ jobs:
         run: |
           yes | ${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager --licenses || true
           ${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager "platform-tools" "platforms;android-29" "build-tools;29.0.3" "ndk;23.2.8568313"
-      - name: Fetch Limbo QEMU engine
-        run: git clone --depth 1 https://github.com/limboemu/limbo.git engine
+      - name: Fetch pinned QEMU Android engine source
+        run: |
+          set -eux
+          git clone https://github.com/limboemu/limbo.git engine
+          git -C engine checkout 887c6a68cd6b414377d7f8071bc12bbc16e59809
+          test -f engine/limbo-android-lib/src/main/jni/android-qemu-build.mak
+          test -f engine/limbo-android-lib/src/main/jni/compat/vm-executor-jni.c || true
       - name: Brand upstream emulator for Mi_Max and disable KVM
         run: |
           set -eux
@@ -123,18 +131,34 @@ jobs:
           patch -d glib -p1 < patches/glib-2.56.1.patch
           patch -d SDL2 -p1 < patches/sdl2-2.0.8.patch
           make -C qemu/roms bios seavgabios
-      - name: Build QEMU and SDL native engine for ARM32 host
+      - name: Build QEMU TCG and SDL native engine for ARM32 host
         working-directory: engine/limbo-android-lib/src/main/jni
         env:
           NDK_ROOT: /usr/local/lib/android/sdk/ndk/23.2.8568313
           BUILD_HOST: armeabi-v7a
           APP_ABI: armeabi-v7a
+          BUILD_GUEST: x86_64-softmmu
+          USE_KVM: "false"
+          USE_AAUDIO: "false"
+          USE_SDL: "true"
         run: |
           set -eux
           make limbo
-          test -f ../jniLibs/armeabi-v7a/liblimbo.so
-          test -f ../../../../limbo-android-x86/src/main/jniLibs/armeabi-v7a/libqemu-system-x86_64.so
+          test -s ../jniLibs/armeabi-v7a/liblimbo.so
+          QEMU_LIB=../../../../limbo-android-x86/src/main/jniLibs/armeabi-v7a/libqemu-system-x86_64.so
+          test -s "$QEMU_LIB"
+          test -s ../assets/roms/bios-256k.bin || test -s ../assets/roms/bios.bin
+          echo "Built engine libraries:"
           find ../jniLibs/armeabi-v7a ../../../../limbo-android-x86/src/main/jniLibs/armeabi-v7a -maxdepth 1 -type f -name '*.so' -print
+          TOOLCHAIN=/usr/local/lib/android/sdk/ndk/23.2.8568313/toolchains/llvm/prebuilt/linux-x86_64/bin
+          "$TOOLCHAIN/llvm-readelf" -h "$QEMU_LIB" | tee /tmp/qemu-elf.txt
+          grep -q 'Class:.*ELF32' /tmp/qemu-elf.txt
+          grep -q 'Machine:.*ARM' /tmp/qemu-elf.txt
+          "$TOOLCHAIN/llvm-nm" -D --defined-only "$QEMU_LIB" > /tmp/qemu-symbols.txt
+          for symbol in qemu_init qemu_main_loop qemu_cleanup qemu_system_shutdown_request; do
+            grep -Eq "[[:space:]]$symbol$" /tmp/qemu-symbols.txt
+          done
+          echo "ARM32 ELF and required QEMU JNI entry points verified."
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -157,6 +181,8 @@ jobs:
           ${ANDROID_HOME}/build-tools/29.0.3/aapt dump badging "$APK" | grep "application-label:'Mi_Max XP Player'"
           unzip -l "$APK" | grep 'lib/armeabi-v7a/liblimbo.so'
           unzip -l "$APK" | grep 'lib/armeabi-v7a/libqemu-system-x86_64.so'
+          unzip -l "$APK" | grep 'assets/roms/'
+          unzip -p "$APK" assets/QEMU_VERSION | grep -q '5.1.0'
           if unzip -l "$APK" | grep -q 'lib/arm64-v8a/'; then echo "Unexpected ARM64 libraries"; exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
