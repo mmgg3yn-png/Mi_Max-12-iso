@@ -1,4 +1,4 @@
-name: Mi_Max XP Player (QEMU x86)
+name: Mi_Max XP Player (QEMU x86 - ARM32 test)
 on:
   push:
     branches: [ main ]
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 jobs:
-  build-qemu-player:
+  build-qemu-player-arm32:
     runs-on: ubuntu-22.04
     timeout-minutes: 360
     env:
@@ -24,7 +24,7 @@ jobs:
       - name: Install native build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y make autoconf automake libtool libtool-bin pkg-config flex bison gettext texinfo rsync python3 wget patch xz-utils
+          sudo apt-get install -y make autoconf automake libtool libtool-bin pkg-config flex bison gettext texinfo rsync python3 wget patch xz-utils gtk-doc-tools
 
       - name: Install Android SDK and NDK
         run: |
@@ -68,23 +68,7 @@ jobs:
 
           make -C qemu/roms bios seavgabios
 
-      - name: Build QEMU for ARM64 Android
-        working-directory: engine/limbo-android-lib/src/main/jni
-        env:
-          NDK_ROOT: /usr/local/lib/android/sdk/ndk/23.2.8568313
-          BUILD_HOST: arm64-v8a
-        run: |
-          set -eux
-          make limbo
-          mkdir -p /tmp/qemu-native/arm64-v8a/common /tmp/qemu-native/arm64-v8a/x86
-          cp -a ../jniLibs/arm64-v8a/. /tmp/qemu-native/arm64-v8a/common/
-          cp -a ../../../../limbo-android-x86/src/main/jniLibs/arm64-v8a/. /tmp/qemu-native/arm64-v8a/x86/
-
-      - name: Clean native objects before ARM32 build
-        working-directory: engine/limbo-android-lib/src/main/jni
-        run: make distclean
-
-      - name: Build QEMU for ARM32 Android
+      - name: Build QEMU for ARM32 Android only
         working-directory: engine/limbo-android-lib/src/main/jni
         env:
           NDK_ROOT: /usr/local/lib/android/sdk/ndk/23.2.8568313
@@ -92,23 +76,21 @@ jobs:
         run: |
           set -eux
           make limbo
-          mkdir -p /tmp/qemu-native/armeabi-v7a/common /tmp/qemu-native/armeabi-v7a/x86
-          cp -a ../jniLibs/armeabi-v7a/. /tmp/qemu-native/armeabi-v7a/common/
-          cp -a ../../../../limbo-android-x86/src/main/jniLibs/armeabi-v7a/. /tmp/qemu-native/armeabi-v7a/x86/
+          test -d ../jniLibs/armeabi-v7a
+          test -d ../../../../limbo-android-x86/src/main/jniLibs/armeabi-v7a
+          find ../jniLibs/armeabi-v7a -maxdepth 1 -type f -print
+          find ../../../../limbo-android-x86/src/main/jniLibs/armeabi-v7a -maxdepth 1 -type f -print
 
-      - name: Assemble both Android ABIs into the app
+      - name: Assemble ARM32-only Android app
         working-directory: engine
         run: |
           set -eux
-          mkdir -p limbo-android-lib/src/main/jniLibs/arm64-v8a limbo-android-lib/src/main/jniLibs/armeabi-v7a
-          mkdir -p limbo-android-x86/src/main/jniLibs/arm64-v8a limbo-android-x86/src/main/jniLibs/armeabi-v7a
-          cp -a /tmp/qemu-native/arm64-v8a/common/. limbo-android-lib/src/main/jniLibs/arm64-v8a/
-          cp -a /tmp/qemu-native/armeabi-v7a/common/. limbo-android-lib/src/main/jniLibs/armeabi-v7a/
-          cp -a /tmp/qemu-native/arm64-v8a/x86/. limbo-android-x86/src/main/jniLibs/arm64-v8a/
-          cp -a /tmp/qemu-native/armeabi-v7a/x86/. limbo-android-x86/src/main/jniLibs/armeabi-v7a/
-
+          mkdir -p limbo-android-lib/src/main/jniLibs/armeabi-v7a
+          mkdir -p limbo-android-x86/src/main/jniLibs/armeabi-v7a
           sed -i 's/applicationId "com.limbo.emu.main"/applicationId "com.mimax.xpplayer"/' limbo-android-x86/build.gradle
           sed -i 's/Limbo x86 PC Emulator/Mi_Max XP Player/g; s/Limbo x86/Mi_Max XP Player/g' limbo-android-x86/src/main/AndroidManifest.xml
+          grep -n 'applicationId' limbo-android-x86/build.gradle
+          grep -n 'application' limbo-android-x86/src/main/AndroidManifest.xml
 
       - name: Set up Java 11 and Gradle 6.7.1
         uses: actions/setup-java@v4
@@ -121,23 +103,26 @@ jobs:
         with:
           gradle-version: "6.7.1"
 
-      - name: Build Mi_Max XP Player with real QEMU x86 system emulator
+      - name: Build Mi_Max XP Player ARM32 debug APK
         working-directory: engine
         run: gradle --no-daemon --stacktrace assembleDebug
 
-      - name: Verify APK contains QEMU and both CPU ABIs
+      - name: Verify APK is ARM32 and contains QEMU
         working-directory: engine
         run: |
           set -eux
           APK=$(find limbo-android-x86/build/outputs/apk/debug -name '*.apk' -print -quit)
           test -n "$APK"
-          unzip -l "$APK" | grep -E 'lib/arm64-v8a/libqemu-system-x86_64.so'
-          unzip -l "$APK" | grep -E 'lib/armeabi-v7a/libqemu-system-x86_64.so'
-          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
+          unzip -l "$APK" | grep -E 'lib/armeabi-v7a/.*qemu'
+          if unzip -l "$APK" | grep -q 'lib/arm64-v8a/'; then
+            echo "Unexpected ARM64 libraries in ARM32 test APK"
+            exit 1
+          fi
+          echo "Verified ARM32 APK: $APK"
 
-      - name: Upload Mi_Max XP Player APK
+      - name: Upload Mi_Max XP Player ARM32 APK
         uses: actions/upload-artifact@v4
         with:
-          name: Mi_Max-XP-Player-QEMU-debug
+          name: Mi_Max-XP-Player-ARM32-QEMU-test
           path: engine/limbo-android-x86/build/outputs/apk/debug/*.apk
           if-no-files-found: error
