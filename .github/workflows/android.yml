@@ -61,6 +61,7 @@ jobs:
         env:
           NDK_ROOT: /usr/local/lib/android/sdk/ndk/23.2.8568313
           BUILD_HOST: armeabi-v7a
+          APP_ABI: armeabi-v7a
         run: |
           set -eux
           make limbo
