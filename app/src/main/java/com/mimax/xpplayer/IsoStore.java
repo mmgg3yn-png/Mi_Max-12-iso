@@ -75,10 +75,19 @@ public final class IsoStore {
             if (total >= 0 && copied != total) {
                 throw new IOException("حجم الملف المنسوخ لا يطابق حجم المصدر");
             }
-            if (target.exists() && !target.delete()) {
-                throw new IOException("تعذر استبدال نسخة ISO القديمة");
+            File backup = new File(dir, "windows-xp.iso.previous");
+            if (backup.exists() && !backup.delete()) {
+                throw new IOException("تعذر تنظيف النسخة الاحتياطية المؤقتة");
             }
-            if (!temp.renameTo(target)) throw new IOException("تعذر إنهاء استيراد ملف ISO");
+            boolean hadTarget = target.exists();
+            if (hadTarget && !target.renameTo(backup)) {
+                throw new IOException("تعذر حفظ نسخة ISO السابقة");
+            }
+            if (!temp.renameTo(target)) {
+                if (hadTarget) backup.renameTo(target);
+                throw new IOException("تعذر إنهاء استيراد ملف ISO");
+            }
+            if (backup.exists()) backup.delete();
             return target;
         } catch (IOException e) {
             // Keep any previous complete ISO intact.
