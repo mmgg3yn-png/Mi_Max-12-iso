@@ -31,8 +31,25 @@ jobs:
           set -eux
           git clone https://github.com/lubomyr/bochs.git ../bochs
           git -C ../bochs checkout 8e0b9abcd81cd24d4d9c68f7fdef2f53bc180d33
+          # Some legacy SDL submodules use the retired git:// transport.
+          # Rewrite every GitHub git:// URL to HTTPS before cloning/updating.
+          git config --global url."https://github.com/".insteadOf git://github.com/
+          git config --global url."https://github.com/".insteadOf git@github.com:
+          git config --global protocol.https.allow always
           git clone --branch sdl_android https://github.com/pelya/commandergenius.git ../androidsdl
-          git -C ../androidsdl submodule update --init --recursive
+          # Retry transient network failures instead of failing on the first timeout.
+          for attempt in 1 2 3; do
+            if git -C ../androidsdl -c submodule.fetchJobs=1 submodule update --init --recursive; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "SDL submodule checkout failed after 3 HTTPS attempts" >&2
+              exit 1
+            fi
+            sleep $((attempt * 10))
+          done
+          git -C ../androidsdl submodule status --recursive
+          test -d ../androidsdl/project/jni/application/teeworlds/src/datasrc/maps
           test -f ../bochs/build/android/build-all.sh
           test -f ../androidsdl/build.sh
       - name: Configure Mi_Max app identity and ARM32-only build
