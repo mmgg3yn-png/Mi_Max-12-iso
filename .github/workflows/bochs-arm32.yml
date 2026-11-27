@@ -1,0 +1,74 @@
+name: Mi_Max XP Player - Bochs ARM32 engine
+on:
+  push:
+    branches: [ bochs-native-player ]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-bochs-arm32:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/23.2.8568313
+      NDK_ROOT: /usr/local/lib/android/sdk/ndk/23.2.8568313
+      NCPU: 2
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git make gcc g++ autoconf automake libtool libtool-bin pkg-config flex bison gettext texinfo rsync python3 wget patch zip unzip
+      - name: Install Android SDK and NDK
+        run: |
+          yes | ${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager --licenses || true
+          ${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager "platform-tools" "platforms;android-28" "build-tools;28.0.3" "ndk;23.2.8568313"
+          test -d "${ANDROID_NDK_HOME}"
+      - name: Fetch pinned Bochs and SDL Android sources
+        run: |
+          set -eux
+          git clone https://github.com/lubomyr/bochs.git ../bochs
+          git -C ../bochs checkout 8e0b9abcd81cd24d4d9c68f7fdef2f53bc180d33
+          git clone --branch sdl_android https://github.com/pelya/commandergenius.git ../androidsdl
+          git -C ../androidsdl submodule update --init --recursive
+          test -f ../bochs/build/android/build-all.sh
+          test -f ../androidsdl/build.sh
+      - name: Configure Mi_Max app identity and ARM32-only build
+        run: |
+          set -eux
+          CFG=../bochs/build/android/bochs/AndroidAppSettings.cfg
+          sed -i 's/^AppName=.*/AppName="Mi_Max XP Player"/' "$CFG"
+          sed -i 's/^AppFullName=.*/AppFullName=com.mimax.xpplayer.core/' "$CFG"
+          sed -i 's/^AppVersionCode=.*/AppVersionCode=30000/' "$CFG"
+          sed -i 's/^AppVersionName=.*/AppVersionName="3.0.0"/' "$CFG"
+          sed -i "s/^MultiABI=.*/MultiABI='armeabi-v7a'/" "$CFG"
+          sed -i 's/^AppMinimumRAM=.*/AppMinimumRAM=256/' "$CFG"
+          grep -q 'AppName="Mi_Max XP Player"' "$CFG"
+          grep -q "MultiABI='armeabi-v7a'" "$CFG"
+          sed -i 's/applicationId "net.sourceforge.bochs"/applicationId "com.mimax.xpplayer"/' ../bochs/build/android/BochsLauncher/app/build.gradle
+          sed -i 's/<string name="app_name">Bochs<\//<string name="app_name">Mi_Max XP Player<\//' ../bochs/build/android/BochsLauncher/app/src/main/res/values/strings.xml
+          grep -q 'applicationId "com.mimax.xpplayer"' ../bochs/build/android/BochsLauncher/app/build.gradle
+      - name: Build Bochs core and Android touch runtime
+        run: |
+          set -eux
+          cd ../bochs/build/android
+          chmod +x build-all.sh build-core.sh build-ui.sh bochs/AndroidBuild.sh
+          ./build-all.sh
+      - name: Verify ARM32 APK contains real Bochs engine
+        run: |
+          set -eux
+          APK=../bochs/build/android/bochs-debug.apk
+          test -s "$APK"
+          ${ANDROID_HOME}/build-tools/28.0.3/aapt dump badging "$APK" | grep "package: name='com.mimax.xpplayer'"
+          ${ANDROID_HOME}/build-tools/28.0.3/aapt dump badging "$APK" | grep "application-label:'Mi_Max XP Player'"
+          unzip -l "$APK" | grep 'lib/armeabi-v7a/libapplication.so'
+          unzip -l "$APK" | grep 'lib/armeabi-v7a/libsdl-1.2.so'
+          unzip -l "$APK" | grep 'assets/data-2.7.0.zip'
+          if unzip -l "$APK" | grep -q 'lib/arm64-v8a/'; then echo "Unexpected non-ARM32 native libraries"; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mi_Max-XP-Player-Bochs-ARM32-Engine-Test
+          path: ../bochs/build/android/bochs-debug.apk
+          if-no-files-found: error
