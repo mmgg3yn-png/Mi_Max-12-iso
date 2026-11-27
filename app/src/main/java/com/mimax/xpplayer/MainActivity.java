@@ -1,98 +1,34 @@
 package com.mimax.xpplayer;
-
-import android.app.Activity;
-import android.app.AlertDialog;
-import android.content.Intent;
-import android.content.SharedPreferences;
-import android.net.Uri;
-import android.os.Bundle;
-import android.view.Gravity;
-import android.view.View;
-import android.widget.Button;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.TextView;
-import android.widget.Toast;
-
+import android.app.*;import android.content.*;import android.database.Cursor;import android.graphics.Color;import android.graphics.Typeface;import android.graphics.drawable.GradientDrawable;import android.net.Uri;import android.os.Bundle;import android.provider.OpenableColumns;import android.view.Gravity;import android.view.View;import android.widget.*;
 public class MainActivity extends Activity {
-    private static final int PICK_ISO = 41;
-    private static final String PREFS = "vm_state";
-    private TextView isoStatus, engineStatus;
-    private Uri selectedIso;
-    private boolean keyboardVisible = true;
-    private LinearLayout keyboardPanel;
-
-    static { System.loadLibrary("mimax_vm_bridge"); }
-    private static native boolean nativeIsQemuReady();
-
-    @Override public void onCreate(Bundle state) {
-        super.onCreate(state);
-        getWindow().getDecorView().setSystemUiVisibility(5894 | 1024 | 512 | 4096);
-        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        String saved = prefs.getString("iso_uri", null);
-        if (saved != null) {
-            try { selectedIso = Uri.parse(saved); getContentResolver().takePersistableUriPermission(selectedIso, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
-            catch (Exception ignored) { selectedIso = null; }
-        }
-
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(24, 18, 24, 18);
-        root.setBackgroundColor(0xFF101319);
-
-        TextView title = text("Mi_Max XP Player", 27, 0xFFFFFFFF);
-        root.addView(title);
-        root.addView(text("Windows XP x86 virtual machine", 14, 0xFFB8C2D2));
-
-        engineStatus = text(nativeIsQemuReady() ? "QEMU engine: ready" : "QEMU engine: not integrated yet", 15, nativeIsQemuReady() ? 0xFF70D6A0 : 0xFFFFC66D);
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2); sp.topMargin = 22; root.addView(engineStatus, sp);
-
-        isoStatus = text(selectedIso == null ? "No Windows XP ISO selected" : "Selected ISO: " + selectedIso.getLastPathSegment(), 14, 0xFFFFFFFF);
-        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(-1, -2); ip.topMargin = 16; root.addView(isoStatus, ip);
-        Button choose = button("Choose Windows XP ISO");
-        choose.setOnClickListener(v -> chooseIso()); root.addView(choose);
-
-        Button start = button("Start Windows XP");
-        start.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("QEMU engine unavailable")
-                .setMessage("The ISO can be selected and remembered, but Windows cannot boot until the real QEMU system-emulation backend is integrated and tested. This build will not pretend to start Windows.")
-                .setPositiveButton("OK", null).show());
-        root.addView(start);
-
-        Button backup = button("Backup & Restore");
-        backup.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("Backup Center")
-                .setMessage("Full VM backup and restore are planned for the persistent virtual disk and VM configuration. They become active after the virtual disk engine is integrated.")
-                .setPositiveButton("OK", null).show()); root.addView(backup);
-
-        TextView display = text("VM display area\n\nThe virtual screen will appear here when QEMU is integrated.", 16, 0xFF9AA7B8);
-        display.setGravity(Gravity.CENTER); display.setBackgroundColor(0xFF080A0E);
-        LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(-1, 0, 1f); dp.topMargin = 18; dp.bottomMargin = 12; root.addView(display, dp);
-
-        LinearLayout bar = new LinearLayout(this); bar.setOrientation(LinearLayout.HORIZONTAL); bar.setGravity(Gravity.CENTER_VERTICAL);
-        Button toggle = button("Hide keys"); toggle.setOnClickListener(v -> { keyboardVisible = !keyboardVisible; keyboardPanel.setVisibility(keyboardVisible ? View.VISIBLE : View.GONE); toggle.setText(keyboardVisible ? "Hide keys" : "Show keys"); });
-        bar.addView(toggle); root.addView(bar);
-        keyboardPanel = new LinearLayout(this); keyboardPanel.setOrientation(LinearLayout.HORIZONTAL); keyboardPanel.setGravity(Gravity.CENTER_VERTICAL);
-        String[] keys = {"Esc", "Tab", "Ctrl", "Alt", "Shift", "Win", "←", "↑", "↓", "→", "Enter", "⌫"};
-        for (String key : keys) { Button b = new Button(this); b.setText(key); b.setTextSize(10); keyboardPanel.addView(b, new LinearLayout.LayoutParams(0, 48, 1)); b.setOnClickListener(v -> Toast.makeText(this, "Keyboard input becomes active with the QEMU backend", Toast.LENGTH_SHORT).show()); }
-        root.addView(keyboardPanel);
-        ScrollView scroll = new ScrollView(this); scroll.addView(root); setContentView(scroll);
-    }
-
-    private void chooseIso() {
-        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("application/octet-stream");
-        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        startActivityForResult(i, PICK_ISO);
-    }
-    @Override protected void onActivityResult(int request, int result, Intent data) {
-        super.onActivityResult(request, result, data);
-        if (request == PICK_ISO && result == RESULT_OK && data != null && data.getData() != null) {
-            Uri uri = data.getData();
-            try {
-                getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                selectedIso = uri; getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("iso_uri", uri.toString()).apply();
-                isoStatus.setText("Selected ISO: " + uri.getLastPathSegment());
-            } catch (Exception e) { Toast.makeText(this, "Could not keep ISO access: " + e.getMessage(), Toast.LENGTH_LONG).show(); }
-        }
-    }
-    private TextView text(String value, int size, int color) { TextView t = new TextView(this); t.setText(value); t.setTextSize(size); t.setTextColor(color); return t; }
-    private Button button(String value) { Button b = new Button(this); b.setText(value); return b; }
+ private static final int PICK_ISO=41; private static final String PREFS="mimax_vm_state";
+ private TextView isoName,isoPath,engineBadge; private Uri selectedIso; private final int white=Color.WHITE,muted=0xFFA0AEC0;
+ static {System.loadLibrary("mimax_vm_bridge");} private static native boolean nativeIsQemuReady();
+ @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setStatusBarColor(0xFF080D18);getWindow().setNavigationBarColor(0xFF080D18);
+ String saved=getSharedPreferences(PREFS,0).getString("iso_uri",null);if(saved!=null)try{selectedIso=Uri.parse(saved);getContentResolver().takePersistableUriPermission(selectedIso,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception e){selectedIso=null;} buildScreen();refreshIso();}
+ private void buildScreen(){
+ ScrollView sc=new ScrollView(this);sc.setFillViewport(true);sc.setBackgroundColor(0xFF080D18);
+ LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(22),dp(22),dp(22),dp(24));
+ LinearLayout brand=new LinearLayout(this);brand.setGravity(Gravity.CENTER_VERTICAL);TextView mark=label("M",25,white,true);mark.setGravity(Gravity.CENTER);mark.setBackground(round(0xFF315EEB,18));brand.addView(mark,new LinearLayout.LayoutParams(dp(54),dp(54)));
+ LinearLayout bt=new LinearLayout(this);bt.setOrientation(1);bt.setPadding(dp(13),0,0,0);bt.addView(label("Mi_Max",22,white,true));bt.addView(label("XP PLAYER  •  x86 VIRTUAL PC",10,muted,true));brand.addView(bt,new LinearLayout.LayoutParams(0,-2,1));root.addView(brand);
+ TextView hero=label("Your own Windows XP PC.",27,white,true);root.addView(hero,params(-1,-2,0,dp(28),0,0));root.addView(label("اختر ملف ISO الخاص بك لإعداد الجهاز الافتراضي.",14,muted,false));
+ LinearLayout status=panel();status.setOrientation(0);status.setGravity(Gravity.CENTER_VERTICAL);status.addView(label("●",14,0xFFFFC66D,true));engineBadge=label("  محرك التشغيل غير مفعّل بعد",12,0xFFFFD18A,true);status.addView(engineBadge);root.addView(status,params(-1,-2,0,dp(20),0,0));
+ LinearLayout file=panel();file.addView(label("ملف Windows XP",17,white,true));isoName=label("لم يتم اختيار ملف ISO",15,muted,true);file.addView(isoName,params(-1,-2,0,dp(12),0,0));isoPath=label("اختر ملف ‎.iso من ذاكرة الهاتف",11,muted,false);file.addView(isoPath);
+ Button choose=button("اختيار ملف ISO",true);file.addView(choose,params(-1,dp(54),0,dp(17),0,0));choose.setOnClickListener(v->chooseIso());
+ Button clear=button("إزالة الملف المختار",false);file.addView(clear,params(-1,dp(46),0,dp(8),0,0));clear.setOnClickListener(v->{selectedIso=null;getSharedPreferences(PREFS,0).edit().remove("iso_uri").apply();refreshIso();});root.addView(file,params(-1,-2,0,dp(18),0,0));
+ LinearLayout vm=panel();vm.addView(label("الجهاز الافتراضي",17,white,true));vm.addView(label("ستظهر شاشة Windows هنا بعد ربط محرك QEMU بواجهة العرض.",13,muted,false));TextView display=label("Mi_Max  |  Virtual Display",14,0xFF74839B,true);display.setGravity(Gravity.CENTER);display.setBackground(round(0xFF080B12,16));vm.addView(display,params(-1,dp(140),0,dp(14),0,0));
+ Button start=button("تشغيل Windows XP",false);start.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("المحرك غير جاهز").setMessage(selectedIso==null?"اختر ملف ISO أولاً.":"تم حفظ ملف ISO، لكن تشغيل Windows غير متاح حتى ربط محرك QEMU بواجهة التطبيق.").setPositiveButton("حسناً",null).show());vm.addView(start,new LinearLayout.LayoutParams(-1,dp(50)));root.addView(vm,params(-1,-2,0,dp(14),0,0));
+ LinearLayout tools=panel();tools.addView(label("الأدوات",17,white,true));Button backup=button("النسخ الاحتياطي والاستعادة",false);backup.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("مركز النسخ الاحتياطي").setMessage("سيتم تفعيل النسخ بعد توفير قرص افتراضي دائم وربطه بالمحرك.").setPositiveButton("حسناً",null).show());tools.addView(backup,new LinearLayout.LayoutParams(-1,dp(48)));root.addView(tools,params(-1,-2,0,dp(14),0,0));
+ TextView foot=label("Mi_Max XP Player  •  Developed by Mi_Max",11,0xFF64748B,true);foot.setGravity(Gravity.CENTER);root.addView(foot,params(-1,-2,0,dp(22),0,0));sc.addView(root);setContentView(sc);if(nativeIsQemuReady())engineBadge.setText("  محرك QEMU متاح");
+ }
+ private void chooseIso(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("*/*");i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,PICK_ISO);}
+ @Override protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d);if(r==PICK_ISO&&c==RESULT_OK&&d!=null&&d.getData()!=null){Uri u=d.getData();String n=queryName(u);if(n==null||!n.toLowerCase().endsWith(".iso")){Toast.makeText(this,"اختر ملفاً بامتداد ISO",Toast.LENGTH_LONG).show();return;}try{getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION);selectedIso=u;getSharedPreferences(PREFS,0).edit().putString("iso_uri",u.toString()).apply();refreshIso();Toast.makeText(this,"تم حفظ ملف ISO",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"تعذر حفظ صلاحية الملف: "+e.getMessage(),Toast.LENGTH_LONG).show();}}}
+ private String queryName(Uri u){try(Cursor c=getContentResolver().query(u,null,null,null,null)){if(c!=null&&c.moveToFirst()){int i=c.getColumnIndex(OpenableColumns.DISPLAY_NAME);if(i>=0)return c.getString(i);}}catch(Exception ignored){}return u.getLastPathSegment();}
+ private void refreshIso(){if(isoName==null)return;if(selectedIso==null){isoName.setText("لم يتم اختيار ملف ISO");isoPath.setText("اضغط الزر وحدد ملف ISO من مجلد Download");}else{String n=queryName(selectedIso);isoName.setText(n==null?"تم اختيار ملف ISO":n);isoPath.setText("تم حفظ صلاحية الوصول إلى الملف");}}
+ private LinearLayout panel(){LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(dp(17),dp(17),dp(17),dp(17));l.setBackground(round(0xFF151E2D,20));return l;}
+ private Button button(String s,boolean p){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextSize(15);b.setTextColor(white);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setBackground(round(p?0xFF315EEB:0xFF26354B,14));return b;}
+ private TextView label(String s,int z,int c,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(z);t.setTextColor(c);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
+ private GradientDrawable round(int c,int r){GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(dp(r));return d;}
+ private LinearLayout.LayoutParams params(int w,int h,int l,int t,int r,int b){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(w,h);p.setMargins(l,t,r,b);return p;}
+ private int dp(int v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
 }
