@@ -1,7 +1,7 @@
 name: Mi_Max XP Player - ARM32 functional emulator
 on:
   push:
-    branches: [ main ]
+    branches: [ main, mimax-native-player ]
   workflow_dispatch:
 permissions:
   contents: read
@@ -36,7 +36,6 @@ jobs:
           git clone https://github.com/limboemu/limbo.git engine
           git -C engine checkout 887c6a68cd6b414377d7f8071bc12bbc16e59809
           test -f engine/limbo-android-lib/src/main/jni/android-qemu-build.mak
-          test -f engine/limbo-android-lib/src/main/jni/compat/vm-executor-jni.c || true
       - name: Brand upstream emulator for Mi_Max and disable KVM
         run: |
           set -eux
