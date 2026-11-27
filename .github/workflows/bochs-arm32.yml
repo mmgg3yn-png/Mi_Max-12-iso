@@ -50,6 +50,13 @@ jobs:
           sed -i 's/applicationId "net.sourceforge.bochs"/applicationId "com.mimax.xpplayer"/' ../bochs/build/android/BochsLauncher/app/build.gradle
           sed -i 's/<string name="app_name">Bochs<\//<string name="app_name">Mi_Max XP Player<\//' ../bochs/build/android/BochsLauncher/app/src/main/res/values/strings.xml
           grep -q 'applicationId "com.mimax.xpplayer"' ../bochs/build/android/BochsLauncher/app/build.gradle
+      - name: Apply Mi_Max Android integration patches
+        run: |
+          set -eux
+          python3 scripts/patch_bochs_android.py
+          grep -q "ACTION_OPEN_DOCUMENT" ../bochs/build/android/BochsLauncher/app/src/main/java/net/sourceforge/bochs/StorageTabFragment.java
+          grep -q "Config.megs = (availableMb" ../bochs/build/android/BochsLauncher/app/src/main/java/net/sourceforge/bochs/MainActivity.java
+          grep -q "Mi_Max XP Player" ../bochs/build/android/BochsLauncher/app/src/main/res/values/strings.xml
       - name: Build Bochs core and Android touch runtime
         run: |
           set -eux
