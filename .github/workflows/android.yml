@@ -38,6 +38,73 @@ jobs:
           sed -i 's/Config.enableKVM = true;/Config.enableKVM = false;/' engine/limbo-android-x86/src/main/java/com/limbo/emu/main/LimboEmuActivity.java
           grep -q 'applicationId "com.mimax.xpplayer"' engine/limbo-android-x86/build.gradle
           grep -q 'Config.enableKVM = false;' engine/limbo-android-x86/src/main/java/com/limbo/emu/main/LimboEmuActivity.java
+      - name: Simplify Mi_Max first-run interface
+        run: |
+          set -eux
+          cat > engine/limbo-android-lib/src/main/res/layout/limbo_main.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/main_layout"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:keepScreenOn="true"
+              android:orientation="vertical">
+              <androidx.appcompat.widget.Toolbar
+                  android:id="@+id/toolbar"
+                  android:layout_width="match_parent"
+                  android:layout_height="?attr/actionBarSize"
+                  android:background="?attr/colorPrimary" />
+              <LinearLayout
+                  android:id="@+id/scroll_layout"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:orientation="vertical">
+                  <androidx.core.widget.NestedScrollView
+                      android:id="@+id/scroll_view"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:fillViewport="true"
+                      android:fadeScrollbars="false">
+                      <LinearLayout
+                          android:layout_width="match_parent"
+                          android:layout_height="wrap_content"
+                          android:orientation="vertical"
+                          android:padding="14dp">
+                          <TextView
+                              android:layout_width="match_parent"
+                              android:layout_height="wrap_content"
+                              android:text="تشغيل Windows XP"
+                              android:textSize="24sp"
+                              android:textStyle="bold"
+                              android:paddingBottom="4dp" />
+                          <TextView
+                              android:layout_width="match_parent"
+                              android:layout_height="wrap_content"
+                              android:text="اختر جهازاً افتراضياً، ثم أضف ملف ISO في قسم الأقراص القابلة للإزالة واضغط تشغيل."
+                              android:textSize="14sp"
+                              android:paddingBottom="12dp" />
+                          <include layout="@layout/machine_layout" />
+                          <include layout="@layout/status_layout" />
+                          <include layout="@layout/controls_layout" />
+                          <include layout="@layout/board_layout" />
+                          <include layout="@layout/storage_layout" />
+                          <include layout="@layout/removable_storage_layout" />
+                          <include layout="@layout/boot_layout" />
+                      </LinearLayout>
+                  </androidx.core.widget.NestedScrollView>
+              </LinearLayout>
+          </LinearLayout>
+          XML
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("engine/limbo-android-lib/src/main/res/layout/limbo_main.xml")
+          s=p.read_text()
+          required=["@layout/machine_layout","@layout/status_layout","@layout/controls_layout","@layout/board_layout","@layout/storage_layout","@layout/removable_storage_layout","@layout/boot_layout"]
+          assert all(x in s for x in required)
+          forbidden=["@layout/userinterface_layout","@layout/graphics_layout","@layout/audio_layout","@layout/network_layout","@layout/advanced_layout"]
+          assert not any(x in s for x in forbidden)
+          print("Quick-start layout verified")
+          PY
       - name: Download and patch QEMU dependencies
         working-directory: engine/limbo-android-lib/src/main/jni
         run: |
