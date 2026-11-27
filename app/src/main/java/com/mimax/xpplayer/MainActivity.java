@@ -13,6 +13,11 @@ public class MainActivity extends Activity {
  LinearLayout bt=new LinearLayout(this);bt.setOrientation(1);bt.setPadding(dp(13),0,0,0);bt.addView(label("Mi_Max",22,white,true));bt.addView(label("XP PLAYER  •  x86 VIRTUAL PC",10,muted,true));brand.addView(bt,new LinearLayout.LayoutParams(0,-2,1));root.addView(brand);
  TextView hero=label("Your own Windows XP PC.",27,white,true);root.addView(hero,params(-1,-2,0,dp(28),0,0));root.addView(label("اختر ملف ISO الخاص بك لإعداد الجهاز الافتراضي.",14,muted,false));
  LinearLayout status=panel();status.setOrientation(0);status.setGravity(Gravity.CENTER_VERTICAL);status.addView(label("●",14,0xFFFFC66D,true));engineBadge=label("  محرك التشغيل غير مفعّل بعد",12,0xFFFFD18A,true);status.addView(engineBadge);root.addView(status,params(-1,-2,0,dp(20),0,0));
+ HardwareProfile profile=HardwareProfile.detect(this);
+ LinearLayout auto=panel();auto.addView(label("Smart PC Configuration",17,white,true));
+ TextView profileText=label(profile.summary(),12,0xFFD2DCEC,false);profileText.setLineSpacing(dp(4),1f);auto.addView(profileText,params(-1,-2,0,dp(10),0,0));
+ TextView profileNote=label(profile.storageWarning?"مساحة التخزين المتاحة قليلة؛ لن ننشئ قرصاً افتراضياً قبل فحص المساحة.":"تم اختيار إعدادات محافظة لتقليل ضغط الذاكرة.",11,profile.storageWarning?0xFFFFC66D:0xFF8BD7B0,false);
+ auto.addView(profileNote,params(-1,-2,0,dp(8),0,0));root.addView(auto,params(-1,-2,0,dp(14),0,0));
  LinearLayout file=panel();file.addView(label("ملف Windows XP",17,white,true));isoName=label("لم يتم اختيار ملف ISO",15,muted,true);file.addView(isoName,params(-1,-2,0,dp(12),0,0));isoPath=label("اختر ملف ‎.iso من ذاكرة الهاتف",11,muted,false);file.addView(isoPath);
  Button choose=button("اختيار ملف ISO",true);file.addView(choose,params(-1,dp(54),0,dp(17),0,0));choose.setOnClickListener(v->chooseIso());
  Button clear=button("إزالة الملف المختار",false);file.addView(clear,params(-1,dp(46),0,dp(8),0,0));clear.setOnClickListener(v->{selectedIso=null;getSharedPreferences(PREFS,0).edit().remove("iso_uri").apply();refreshIso();});root.addView(file,params(-1,-2,0,dp(18),0,0));
