@@ -88,3 +88,54 @@ gradle = Path("../bochs/build/android/BochsLauncher/app/build.gradle")
 g = gradle.read_text().replace('targetSdkVersion 28', 'targetSdkVersion 28')
 gradle.write_text(g)
 print("Patched SAF import, conservative automatic guest RAM, and Arabic Mi_Max labels.")
+
+layout = root / "res/layout/main.xml"
+xml = layout.read_text()
+needle = '''    <LinearLayout
+        android:id="@+id/container"'''
+if needle not in xml:
+    raise SystemExit("Main layout insertion point missing")
+xml = xml.replace(needle, needle, 1)
+viewpager = '''        <android.support.v4.view.ViewPager
+            android:id="@+id/viewpager"'''
+banner = '''        <TextView
+            android:id="@+id/smart_profile"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_margin="10dp"
+            android:padding="12dp"
+            android:background="#20252D"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp"
+            android:text="Mi_Max Smart PC: preparing device profile..."
+            />
+'''
+if viewpager not in xml:
+    raise SystemExit("ViewPager insertion point missing")
+xml = xml.replace(viewpager, banner + viewpager, 1)
+layout.write_text(xml)
+
+needle = '''        setContentView(R.layout.main);
+
+        appPath ='''
+replacement = '''        setContentView(R.layout.main);
+        android.widget.TextView smartProfile = findViewById(R.id.smart_profile);
+        if (smartProfile != null) {
+            android.app.ActivityManager.MemoryInfo profileInfo = new android.app.ActivityManager.MemoryInfo();
+            android.app.ActivityManager profileManager = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+            if (profileManager != null) profileManager.getMemoryInfo(profileInfo);
+            long totalProfileMb = profileInfo.totalMem / (1024L * 1024L);
+            long availableProfileMb = profileInfo.availMem / (1024L * 1024L);
+            int guestProfileMb = (availableProfileMb < 450 || totalProfileMb < 1400) ? 128 :
+                    ((availableProfileMb < 700 || totalProfileMb < 2200) ? 192 : 256);
+            smartProfile.setText("Mi_Max Smart PC  •  Windows XP x86\\n" +
+                    "Host RAM: " + totalProfileMb + " MB  |  Available: " + availableProfileMb + " MB\\n" +
+                    "Automatic profile: " + guestProfileMb + " MB guest RAM  •  1 CPU  •  VGA");
+        }
+
+        appPath ='''
+if needle not in m:
+    raise SystemExit("MainActivity profile insertion point missing")
+m = m.replace(needle, replacement, 1)
+main.write_text(m)
+print("Added Smart PC profile banner to the Mi_Max main screen.")
