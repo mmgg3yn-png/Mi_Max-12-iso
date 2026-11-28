@@ -1,34 +1,31 @@
-# Mi_Max XP Player
+# Mi_Max Virtual Engine
 
-An Android x86 virtual-machine player project targeting Windows XP 32-bit guests on ARM32 and ARM64 Android devices.
+Android x86 PC emulator for booting ISO images on Android ARM devices.
 
-## Current status — early foundation
+## Engine
 
-This repository now contains an initial Android application shell and a GitHub Actions debug-APK build workflow. The current app can select a local ISO through Android's Storage Access Framework and persist access to that document.
-
-**Important:** QEMU system emulation is not integrated yet. The native bridge intentionally reports the engine as unavailable, and the Start button explains this. This is not yet a working Windows emulator and must not be presented as one.
-
-## Planned implementation
-
-- Real QEMU i386 system emulation using TCG (software emulation).
-- Windows XP 32-bit ISO boot and installation.
-- Persistent virtual hard disk and VM configuration.
-- Touch mouse, scrolling, external keyboard/mouse, and movable on-screen special-key panel.
-- Display scaling, full screen, and VM resource settings.
-- Consistent full, incremental, verified, and exportable backups; restore with integrity checks.
-- ARM32 (armeabi-v7a) and ARM64 (arm64-v8a) Android builds.
+- Emulator: Bochs Android port (IA-32/x86).
+- Host ABI: ARM32 (armeabi-v7a).
+- Guest: x86 32-bit PC operating systems.
+- Firmware: Bochs BIOS and VGA BIOS supplied by the upstream engine.
+- Storage: virtual disk images configured as IDE disks.
+- No device root, bootloader unlock, or changes to Android partitions.
+- No QEMU.
 
 ## Build
 
-GitHub Actions builds the Android debug APK for ARM32 and ARM64 on pushes to `main` and manual workflow dispatch. Download the artifact named `Mi_Max-XP-Player-debug` from the Actions run.
+GitHub Actions builds the ARM32 APK from the pinned Bochs Android source and the SDL Android port.
 
-## Requirements and limitations
+1. Open the Actions tab.
+2. Run **Build Mi_Max Virtual Engine (Bochs ARM32)**, or push a commit to `main`.
+3. Download the APK from the workflow artifact.
 
-- Android 8.0+ (API 26+).
-- Windows XP x86 ISO must be supplied by the user; this project does not distribute Windows installation media.
-- x86-on-ARM software emulation can be slow, especially on low-memory ARM32 devices.
-- Backups must be made from a safely stopped VM or a consistent QEMU snapshot; copying a live disk image blindly can produce an unusable backup.
+## Important compatibility limits
 
-## Package
+This is an x86 PC emulator, not an Android GSI installer. An ISO must contain an x86-compatible bootable operating system. ARM-only Android GSIs and phone firmware images are not bootable in this PC emulator.
 
-`com.mimax.xpplayer`
+Bochs uses software CPU emulation. Performance depends heavily on the phone and guest OS; modern desktop systems may be extremely slow or unusable on low-memory ARM32 devices. The build workflow verifies the APK and ARM32 native library packaging; it does not prove that every ISO boots on every phone.
+
+## Upstream and license
+
+The emulator is based on the Android port of [Bochs](https://github.com/lubomyr/bochs) and the [SDL Android port](https://github.com/pelya/commandergenius). Bochs is distributed under LGPL-2.1. Upstream source and license notices are retained in the build inputs.
