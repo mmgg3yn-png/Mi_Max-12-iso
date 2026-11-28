@@ -1,0 +1,106 @@
+name: Build Mi_Max Virtual Engine (Bochs ARM32)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-arm32:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/17.2.4988734
+    steps:
+      - name: Checkout Mi_Max project
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ant build-essential git make python3 zip unzip
+
+      - name: Set up Java 8
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build tools
+        run: |
+          sdkmanager --install "platforms;android-29" "build-tools;29.0.3" "ndk;17.2.4988734"
+          yes | sdkmanager --licenses
+
+      - name: Fetch Bochs Android port and SDL Android port
+        run: |
+          git clone --depth 1 https://github.com/lubomyr/bochs.git bochs
+          git clone --depth 1 https://github.com/pelya/commandergenius.git androidsdl
+
+      - name: Apply Mi_Max application identity
+        working-directory: bochs
+        run: |
+          set -eux
+          python3 - <<'PY'
+          from pathlib import Path
+          cfg = Path("build/android/bochs/AndroidAppSettings.cfg")
+          s = cfg.read_text()
+          s = s.replace('AppName="Bochs Core"', 'AppName="Mi_Max Virtual Engine"')
+          s = s.replace('AppFullName=net.sourceforge.bochs.core', 'AppFullName=com.mimax.virtualengine.core')
+          s = s.replace('AppVersionCode=270000', 'AppVersionCode=1')
+          s = s.replace('AppVersionName="2.7.0"', 'AppVersionName="1.0.0"')
+          cfg.write_text(s)
+
+          gradle = Path("build/android/BochsLauncher/app/build.gradle")
+          s = gradle.read_text()
+          s = s.replace('applicationId "net.sourceforge.bochs"', 'applicationId "com.mimax.virtualengine"')
+          s = s.replace('versionCode 270000', 'versionCode 1')
+          s = s.replace('versionName "2.7.0"', 'versionName "1.0.0"')
+          s = s.replace("    implementation 'com.google.android.gms:play-services-ads:11.0.4'\n", "")
+          gradle.write_text(s)
+
+          manifest = Path("build/android/BochsLauncher/app/src/main/AndroidManifest.xml")
+          s = manifest.read_text().replace('package="net.sourceforge.bochs"', 'package="com.mimax.virtualengine"')
+          manifest.write_text(s)
+
+          strings = Path("build/android/BochsLauncher/app/src/main/res/values/strings.xml")
+          s = strings.read_text().replace('<string name="app_name">Bochs</string>', '<string name="app_name">Mi_Max Virtual Engine</string>')
+          strings.write_text(s)
+          PY
+          grep -q 'com.mimax.virtualengine' build/android/BochsLauncher/app/build.gradle
+          grep -q 'Mi_Max Virtual Engine' build/android/BochsLauncher/app/src/main/res/values/strings.xml
+
+      - name: Build Bochs x86 engine for Android ARM32
+        working-directory: bochs/build/android
+        run: |
+          set -eux
+          chmod +x build-core.sh build-ui.sh
+          ./build-core.sh
+          ./build-ui.sh
+
+      - name: Verify APK and ARM32 engine
+        run: |
+          set -eux
+          APK="bochs/build/android/bochs-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/29.0.3/aapt" dump badging "$APK" | grep "package: name='com.mimax.virtualengine'"
+          "$ANDROID_HOME/build-tools/29.0.3/aapt" dump badging "$APK" | grep "application-label:'Mi_Max Virtual Engine'"
+          unzip -l "$APK" | grep -E 'lib/armeabi-v7a/libapplication-armeabi-v7a.so|lib/armeabi-v7a/.*bochs.*\.so'
+          if unzip -l "$APK" | grep -q 'lib/arm64-v8a/'; then
+            echo "Unexpected ARM64 library in ARM32-only build"
+            exit 1
+          fi
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mi_Max-Virtual-Engine-ARM32
+          path: bochs/build/android/bochs-debug.apk
+          if-no-files-found: error
+          retention-days: 14
